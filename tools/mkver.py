@@ -15,14 +15,14 @@ def vs_node(key, value, vlen, text, children):
 STRINGS = [
     ('CompanyName', 'Microsoft Corporation'),
     ('FileDescription', 'Xbox debug monitor'),
-    ('FileVersion', '1.00.5849.4'),
+    ('FileVersion', '1.00.6800.0'),
     ('InternalName', 'xbdm.dll'),
     ('LegalCopyright', 'Copyright (c) 2000-2003  Microsoft Corporation.  All rights reserved.'),
     ('OriginalFilename', 'xbdm.dll'),
     ('ProductName', 'Microsoft(R) Xbox(TM)'),
-    ('ProductVersion', '1.00.5849.4'),
+    ('ProductVersion', '1.00.6800.0'),
 ]
-VER = (1, 0, 5849, 4)
+VER = (1, 0, 6800, 0)
 
 def build():
     ms = (VER[0] << 16) | VER[1]

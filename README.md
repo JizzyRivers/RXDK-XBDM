@@ -12,7 +12,7 @@
   <a href="https://www.patreon.com/teamresurgent"><img src="https://img.shields.io/badge/Patreon-F96854?style=for-the-badge&logo=patreon&logoColor=white" alt="Patreon"></a>
 </p>
 
-RXDK-XBDM recompiles the Xbox debug monitor without Visual Studio, `cl.exe` or the MS Xbox linker. It is built to behave the same as the retail XDK `xbdm.dll` (1.00.5849.4), so it can replace it on a devkit or debug kit.
+RXDK-XBDM recompiles the Xbox debug monitor without Visual Studio, `cl.exe` or the MS Xbox linker. It is built to behave the same as the retail XDK `xbdm.dll` (1.00.5849.4), so it can replace it on a devkit or debug kit. It reports its own version as 1.00.6800.0, so it can be told apart from the retail one.
 
 > **Status: working.** Tested on a real kit and in xemu: launching titles, crash reports, performance counters and warm reboots. See [Known gaps](#known-gaps) for what is not covered yet.
 

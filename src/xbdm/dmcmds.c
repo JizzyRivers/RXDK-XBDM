@@ -23,7 +23,7 @@ extern HRESULT DmpGetDebugInfo(PVOID base, DWORD *out);   /* lopx.c (0x41c087) *
 /* "dmversion" 0x41131b */
 HRESULT HrDmVersion(LPCSTR sz, LPSTR szResp, DWORD cchResp, PDM_CMDCONT pdmcc)
 {
-    const char *v = "1.00.5849.4";
+    const char *v = "1.00.6800.0";
     LPSTR p = szResp;
     DWORD n = cchResp;
     if (n) {
