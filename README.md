@@ -54,6 +54,14 @@ GitHub Actions runs the same build on every push. Each push to `main` updates th
 
 Keep a copy of the kit's original `xbdm.dll` first. Replace the file in the location your kit loads it from while the monitor is not running (for example over FTP from a dashboard), then cold boot. To go back, restore the original the same way.
 
+## Where `xE:` points
+
+`xE:` is `E:\devkit`, as with the retail monitor. When RXDK-XShell's **Programs
+Folder** setting names `F:` or `G:` (`ProgramsDrive="F"` in the console's
+`xlaunch.ini`), `xE:` is that drive's `devkit` folder instead, made if need be. The
+monitor reads the file when it starts and again before a reboot. `xbdm.ini` stays
+in `E:\devkit`; `xE:\dxt` plug-ins move with the drive.
+
 ## Layout
 
 ```

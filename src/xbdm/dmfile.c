@@ -9,6 +9,8 @@
 
 #include "dmp.h"
 
+void MapDebugDrive(OCHAR chDrive, PCOSTR szPrefix);
+
 //-----------------------------------------------------------------------------------------------------
 // Table for converting drive names to object manager names
 //-----------------------------------------------------------------------------------------------------
@@ -46,6 +48,9 @@ DRIVENAME_TABLE_ENTRY DriveNameConversionTable[] =
     { PDRIVE_OBNAME, sizeof(PDRIVE_OBNAME)/sizeof(OCHAR)-1, 'P', 1 },
     { QDRIVE_OBNAME, sizeof(QDRIVE_OBNAME)/sizeof(OCHAR)-1, 'Q', 1 },
     { RDRIVE_OBNAME, sizeof(RDRIVE_OBNAME)/sizeof(OCHAR)-1, 'R', 1 },
+    // xbdm's own way to E:\devkit, for its files that stay there when E is
+    // moved. Not a letter a debugger can see.
+    { EDRIVE_OBNAME, sizeof(EDRIVE_OBNAME)/sizeof(OCHAR)-1, FIXED_DEVKIT, 0 },
     // include a drive for the use of recovery
 	{ CDDEVKIT_OBNAME, sizeof(CDDEVKIT_OBNAME)/sizeof(OCHAR)-1, 1,  },
     // and space for more
@@ -72,6 +77,88 @@ void InitDriveTable(void)
 			pdte->ObjectNameLength = sizeof(MEDIABOARD_OBNAME)/sizeof(OCHAR)-1;
 			break;
 		}
+}
+
+/* Debuggers see the devkit folder as xE:. RXDK-XShell can list its programs
+ * from another data partition, and keeps that in the console's xlaunch.ini as
+ * ProgramsDrive="F" or "G"; xE: goes with it. With no file, no such line or no
+ * such drive, it is E:'s. Read when the monitor starts and again before a
+ * reboot, since a warm reboot leaves the monitor loaded. */
+static OCHAR oszMovedDevkit[] = OTEXT("\\Device\\Harddisk0\\Partition0\\Devkit");
+#define MOVED_PARTITION (sizeof(OTEXT("\\Device\\Harddisk0\\Partition"))/sizeof(OCHAR)-1)
+
+#define XLAUNCH_MAX 0x4000  /* the most XShell reads of it */
+
+/* The file is UTF-16 with a byte order mark, one Name="value" to a line */
+static OCHAR ChDevkitPartition(void)
+{
+	static OCHAR oszFile[] = OTEXT("\\Device\\Harddisk0\\Partition2\\xlaunch.ini");
+	static const char szName[] = "ProgramsDrive=\"";
+	const int cchName = sizeof(szName) - 1;
+	OBJECT_STRING name;
+	OBJECT_ATTRIBUTES oa;
+	IO_STATUS_BLOCK iosb;
+	HANDLE h;
+	WCHAR *pwch;
+	int cwch, iwch, ich;
+	OCHAR chPartition = 0;
+
+	RtlInitObjectString(&name, oszFile);
+	InitializeObjectAttributes(&oa, &name, OBJ_CASE_INSENSITIVE, NULL, NULL);
+	if(!NT_SUCCESS(NtCreateFile(&h, GENERIC_READ | SYNCHRONIZE, &oa, &iosb, NULL,
+		0, FILE_SHARE_READ, FILE_OPEN, FILE_SYNCHRONOUS_IO_NONALERT)))
+		return 0;
+	pwch = DmAllocatePoolWithTag(XLAUNCH_MAX, 'mdbX');
+	if(pwch && NT_SUCCESS(NtReadFile(h, NULL, NULL, NULL, &iosb, pwch,
+		XLAUNCH_MAX, NULL)))
+	{
+		cwch = (int)(iosb.Information / sizeof(WCHAR));
+		/* Each line starts after the mark or a line feed */
+		for(iwch = 1; iwch + cchName < cwch; ++iwch) {
+			if(iwch != 1 && pwch[iwch - 1] != '\n')
+				continue;
+			for(ich = 0; ich < cchName; ++ich)
+				if(pwch[iwch + ich] != (WCHAR)szName[ich])
+					break;
+			if(ich < cchName)
+				continue;
+			if(pwch[iwch + cchName] == 'F')
+				chPartition = '6';
+			else if(pwch[iwch + cchName] == 'G')
+				chPartition = '7';
+			break;
+		}
+	}
+	if(pwch)
+		DmFreePool(pwch);
+	NtClose(h);
+	return chPartition;
+}
+
+void ApplyDevkitDrive(void)
+{
+	OCHAR chPartition = ChDevkitPartition();
+	OBJECT_STRING name;
+	OBJECT_ATTRIBUTES oa;
+	IO_STATUS_BLOCK iosb;
+	HANDLE h;
+
+	if(chPartition) {
+		oszMovedDevkit[MOVED_PARTITION] = chPartition;
+		RtlInitObjectString(&name, oszMovedDevkit);
+		InitializeObjectAttributes(&oa, &name, OBJ_CASE_INSENSITIVE, NULL, NULL);
+		/* The folder is made if the drive has none yet */
+		if(NT_SUCCESS(NtCreateFile(&h, FILE_LIST_DIRECTORY | SYNCHRONIZE, &oa,
+			&iosb, NULL, FILE_ATTRIBUTE_DIRECTORY,
+			FILE_SHARE_READ | FILE_SHARE_WRITE, FILE_OPEN_IF,
+			FILE_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT)))
+		{
+			NtClose(h);
+			MapDebugDrive('E', oszMovedDevkit);
+			return;
+		}
+	}
+	MapDebugDrive('E', EDRIVE_OBNAME);
 }
 
 void MapDebugDrive(OCHAR chDrive, PCOSTR szPrefix)
@@ -123,7 +210,8 @@ FObNameToFileName(
     cchMax--;  //save room for the NULL termination
     while(pDriveNameEntry->ObjectName)
     {
-        if(objectName->Length >= pDriveNameEntry->ObjectNameLength * sizeof(OCHAR)) 
+        if(pDriveNameEntry->DriveName != FIXED_DEVKIT &&
+            objectName->Length >= pDriveNameEntry->ObjectNameLength * sizeof(OCHAR)) 
         {
             if(0 == _ocsnicmp(pDriveNameEntry->ObjectName, objectName->Buffer,
 				pDriveNameEntry->ObjectNameLength))

@@ -32,7 +32,8 @@ DWORD g_dwNetGateway;    /* 0x45a450 */
 KEVENT kevtNull;
 
 // This is what we're calling our ini file for now.  It will change someday
-char szIniName[] = "E:\\xbdm.ini";
+/* Its own file stays on E: wherever xE: is moved to (dmfile.c) */
+char szIniName[] = { FIXED_DEVKIT, ':', '\\', 'x', 'b', 'd', 'm', '.', 'i', 'n', 'i', 0 };
 char szDxtDir[] = "E:\\dxt";
 OCHAR oszDxtTemplate[] = OTEXT("*.DXT");
 
@@ -141,6 +142,8 @@ ULONG DmEntryPoint(PVOID pvXbdmBase, PDMINIT pdmi, ULONG unused)
     /* If we've loaded from CD, mark our paths correctly */
     if(pdmi->Flags & DMIFLAG_CDBOOT)
         szIniName[0] = szDxtDir[0] = 1;
+    else
+        ApplyDevkitDrive();
 
     // Load the ini file
     LoadIniFile();

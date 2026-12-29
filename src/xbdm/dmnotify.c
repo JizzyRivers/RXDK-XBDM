@@ -1621,6 +1621,10 @@ void PrepareToReboot(BOOL fReboot)
     StopServ();
     DmLopStop(g_LopMode);
 
+    /* The dashboard may have just moved xE: */
+    if(szIniName[0] == FIXED_DEVKIT)
+        ApplyDevkitDrive();
+
     /* Take the ini file lock and keep it, so nobody can write the file from
      * here until we've rebooted */
     RtlEnterCriticalSection(&csIniFile);

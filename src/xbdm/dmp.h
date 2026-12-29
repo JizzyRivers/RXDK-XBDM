@@ -188,6 +188,10 @@ extern BOOL g_fFinishedLoadingIniFile;
 extern HANDLE g_hIniFile;
 extern RTL_CRITICAL_SECTION csIniFile;
 extern char szIniName[];
+
+/* The drive letter, unseen by debuggers, that always means E:\devkit */
+#define FIXED_DEVKIT 2
+void ApplyDevkitDrive(void);
 extern DWORD g_grbitStopOn;
 extern DWORD dwExecState;
 /* The 5849 kernel passes a 16-dword DMINIT: one field (DvdPerfData) follows the 4400 layout. */
