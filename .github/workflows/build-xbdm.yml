@@ -1,7 +1,7 @@
 name: Build xbdm.dll
 
 # Builds the debug monitor with the RXDK LLVM toolchain on every push and pull request,
-# checks the image (tools/check.py) and uploads xbdm.dll + xbdm.map as an artifact.
+# checks the image (end of build.sh) and uploads xbdm.dll + xbdm.map as an artifact.
 # A push to main moves the rolling "latest" GitHub Release to that build; a v* tag
 # publishes a release of its own.
 #

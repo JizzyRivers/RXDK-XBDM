@@ -69,13 +69,149 @@ N="$RXDK_LIBS_ROOT/libs/libxnet"
 } | xargs -0 -n 5 -P "$JOBS" bash -c '"$0" "$@"'
 "$CLANG" --target=i686-pc-windows-msvc -c src/xbdm/i386/xbdm_asm.S -o obj/xbdm_asm.o
 PY=${PYTHON:-python}
-"$PY" tools/mkver.py obj/xbdm_ver.res
+
+# The version resource (VS_VERSION_INFO) as a .res, in place of rc.exe.
+"$PY" - obj/xbdm_ver.res <<'EOF'
+import struct, sys
+
+def pad4(b): return b + b'\0' * (-len(b) % 4)
+def wstr(s): return (s + '\0').encode('utf-16le')
+
+def vs_node(key, value, vlen, text, children):
+    raw = b'\0\0' + struct.pack('<HH', vlen, text) + wstr(key)
+    raw = pad4(raw) + value
+    if children:
+        raw = pad4(raw) + children
+    return struct.pack('<H', len(raw)) + raw[2:]
+
+STRINGS = [
+    ('CompanyName', 'Microsoft Corporation'),
+    ('FileDescription', 'Xbox debug monitor'),
+    ('FileVersion', '1.00.6800.0'),
+    ('InternalName', 'xbdm.dll'),
+    ('LegalCopyright', 'Copyright (c) 2000-2003  Microsoft Corporation.  All rights reserved.'),
+    ('OriginalFilename', 'xbdm.dll'),
+    ('ProductName', 'Microsoft(R) Xbox(TM)'),
+    ('ProductVersion', '1.00.6800.0'),
+]
+VER = (1, 0, 6800, 0)
+
+def build():
+    ms = (VER[0] << 16) | VER[1]
+    ls = (VER[2] << 16) | VER[3]
+    fixed = struct.pack('<13I', 0xFEEF04BD, 0x10000, ms, ls, ms, ls,
+                        0x3F, 0x9, 0x40004, 2, 0, 0, 0)
+    strs = b''
+    for k, v in STRINGS:
+        val = wstr(v)
+        strs += pad4(vs_node(k, val, len(val) // 2, 1, b''))
+    st = vs_node('040904B0', b'', 0, 1, strs)
+    sfi = vs_node('StringFileInfo', b'', 0, 1, pad4(st))
+    tr = struct.pack('<HH', 0x409, 0x4B0)
+    var = vs_node('Translation', tr, 4, 0, b'')
+    vfi = vs_node('VarFileInfo', b'', 0, 1, pad4(var))
+    return vs_node('VS_VERSION_INFO', fixed, len(fixed), 0, pad4(sfi) + vfi)
+
+def res_entry(rtype, rname, data):
+    hdr = struct.pack('<HHHH', 0xFFFF, rtype, 0xFFFF, rname)
+    hdr += struct.pack('<IHHII', 0, 0x30, 0x409, 0, 0)
+    return pad4(struct.pack('<II', len(data), 8 + len(hdr)) + hdr + data)
+
+empty = struct.pack('<IIHHHHIHHII', 0, 32, 0xFFFF, 0, 0xFFFF, 0, 0, 0, 0, 0, 0)
+open(sys.argv[1], 'wb').write(empty + res_entry(16, 1, build()))
+EOF
 
 # Link the monitor (no /force: every symbol must resolve).
 "$RXDK_LLVM/bin/lld" -flavor link -dll -machine:x86 -nodefaultlib -subsystem:native -safeseh:no -base:0x400000 -align:32 -filealign:32 -fixed:no -opt:ref -merge:.rdata=.text -out:obj/xbdm.dll -map:out/xbdm.map -def:src/xbdm/xbdm.def -entry:DmEntryPoint \
   obj/*.o ${XNET_REF:-obj/net/*.o} "$RXDK_LIB_DIR/libkernel.lib" "$RXDK_LIB_DIR/libxapi.lib" "$RXDK_LIB_DIR/libc.lib" "$RXDK_LIB_DIR/libcompat.lib" "$CLANG_RES/lib/windows/libclang_rt.builtins-i386.a" obj/xbdm_ver.res
 
-"$PY" tools/postlink.py obj/xbdm.dll
-"$PY" tools/pe_fix.py obj/xbdm.dll out/xbdm.dll
-"$PY" tools/check.py out/xbdm.dll out/xbdm.map src/xbdm/xbdm.def
+
+# Make the image lld built look like the original to the Xbox loader:
+#  - the Xbox subsystem (14), as the MS linker set
+#  - every section zero-filled on disk to its in-memory size (no implicit BSS tail)
+#  - code and data sections non-paged (IMAGE_SCN_MEM_NOT_PAGED)
+#  - no DllCharacteristics (DYNAMIC_BASE/NX_COMPAT), OS version 5.0
+"$PY" - obj/xbdm.dll out/xbdm.dll <<'EOF'
+import struct, sys
+
+src, dst = sys.argv[1], sys.argv[2]
+d = bytearray(open(src, 'rb').read())
+pe = struct.unpack_from('<I', d, 0x3c)[0]
+nsec, = struct.unpack_from('<H', d, pe + 6)
+osz, = struct.unpack_from('<H', d, pe + 20)
+o = pe + 24
+fa, = struct.unpack_from('<I', d, o + 36)
+struct.pack_into('<HH', d, o + 40, 5, 0)          # OS version 5.0
+struct.pack_into('<HH', d, o + 48, 5, 0)          # subsystem version 5.0
+struct.pack_into('<H', d, o + 68, 14)             # Subsystem: Xbox
+struct.pack_into('<H', d, o + 70, 0)              # DllCharacteristics
+struct.pack_into('<I', d, o + 64, 0)              # checksum
+so = o + osz
+secs = []
+for i in range(nsec):
+    p = so + i * 40
+    name = bytes(d[p:p+8]).rstrip(b'\0').decode()
+    vs, va, rs, ro = struct.unpack_from('<IIII', d, p + 8)
+    ch, = struct.unpack_from('<I', d, p + 36)
+    secs.append([p, name, vs, va, rs, ro, ch, bytes(d[ro:ro+rs])])
+hdrsize, = struct.unpack_from('<I', d, o + 60)
+out = bytearray(d[:hdrsize])
+pos = hdrsize
+al = lambda x: (x + fa - 1) // fa * fa
+for p, name, vs, va, rs, ro, ch, data in secs:
+    size = al(max(vs, rs))
+    data = data + b'\0' * (size - len(data))
+    if name not in ('.rsrc', '.reloc', '.edata') and (ch & 0x20 or ch & 0x40 or ch & 0x80):
+        ch |= 0x08000000                          # NOT_PAGED
+    struct.pack_into('<II', out, p + 16, size, pos)
+    struct.pack_into('<I', out, p + 36, ch)
+    out += data
+    pos += size
+open(dst, 'wb').write(out)
+print('wrote', dst, len(out), 'bytes')
+EOF
+
+# Check the result: image header, exports against the .def, and the FPU rules.
+"$PY" - out/xbdm.dll out/xbdm.map src/xbdm/xbdm.def <<'EOF'
+import re, struct, sys
+
+dll, mapf, deff = sys.argv[1:4]
+d = open(dll, 'rb').read()
+bad = []
+pe = struct.unpack_from('<I', d, 0x3c)[0]
+opt = pe + 24
+nsec, optsz = struct.unpack_from('<H', d, pe + 6)[0], struct.unpack_from('<H', d, pe + 20)[0]
+secs = [struct.unpack_from('<IIII', d, opt + optsz + 40 * i + 8) for i in range(nsec)]
+
+def off(rva):
+    for vsz, va, rsz, raw in secs:
+        if va <= rva < va + max(vsz, rsz):
+            return raw + rva - va
+    raise ValueError('rva %#x is outside every section' % rva)
+
+def cstr(rva):
+    o = off(rva)
+    return d[o:d.index(b'\0', o)].decode()
+
+if struct.unpack_from('<I', d, opt + 28)[0] != 0x400000: bad.append('image base is not 0x400000')
+if struct.unpack_from('<H', d, opt + 68)[0] != 14: bad.append('subsystem is not Xbox (14)')
+
+exp = off(struct.unpack_from('<I', d, opt + 96)[0])
+if cstr(struct.unpack_from('<I', d, exp + 12)[0]).lower() != 'xbdm.dll': bad.append('module name is not xbdm.dll')
+base, nfun = struct.unpack_from('<II', d, exp + 16)
+funs = struct.unpack_from('<%dI' % nfun, d, off(struct.unpack_from('<I', d, exp + 28)[0]))
+have = {base + i for i, f in enumerate(funs) if f}
+want = {int(m) for m in re.findall(r'@\s*(\d+)', open(deff).read())}
+if not want: bad.append('no ordinals found in ' + deff)
+if have != want: bad.append('export ordinals differ from the .def: %s' % sorted(have ^ want))
+
+# The monitor runs in kernel context, where the FPU state belongs to the title.
+m = open(mapf).read()
+if re.search('RxdkRunDpcFpuSafe|RxdkFpuSafeDpc', m): bad.append('title-side FPU DPC wrapper was linked in')
+if 'NicFlush@CXbdmServer' not in m: bad.append('CXbdmServer::NicFlush is missing')
+
+for b in bad: print('FAIL:', b)
+if bad: sys.exit(1)
+print('ok: Xbox image, %d exports, no title FPU code' % len(have))
+EOF
 echo "built out/xbdm.dll ($(wc -c < out/xbdm.dll) bytes)"
