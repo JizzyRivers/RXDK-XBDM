@@ -17,14 +17,14 @@ RXDK-XBDM recompiles the Xbox debug monitor without Visual Studio, `cl.exe` or t
 ## Prerequisites
 
 - The **RXDK LLVM toolchain**: `rxdk install-llvm`, or `xbox-windows-x64.zip` from the [llvm-project releases](https://github.com/Team-Resurgent/llvm-project/releases/latest).
-- **[RXDK-Libs](https://github.com/Team-Resurgent/RXDK-Libs)**, included as a submodule. It supplies the network stack sources, the kernel-side headers and, through its `sdk` submodule, the libraries to link against.
+- **[RXDK-Libs](https://github.com/Team-Resurgent/RXDK-Libs)**, cloned next to this repository. It supplies the network stack sources, the kernel-side headers and, through its `sdk` submodule, the libraries to link against.
 - Git Bash and Python 3.
 
 ## Build
 
 ```bash
-git submodule update --init external/RXDK-Libs
-git -C external/RXDK-Libs submodule update --init sdk vendor/picolibc
+git clone https://github.com/Team-Resurgent/RXDK-Libs.git ../RXDK-Libs
+git -C ../RXDK-Libs submodule update --init sdk vendor/picolibc
 ./build.sh
 ```
 
@@ -35,7 +35,7 @@ Paths can be overridden with environment variables:
 | Variable | Default |
 |----------|---------|
 | `RXDK_LLVM` | `C:\ProgramData\RXDK\llvm\xbox-windows-x64` |
-| `RXDK_LIBS_ROOT` | `external/RXDK-Libs`, then `../rxdk-libs` |
+| `RXDK_LIBS_ROOT` | `../RXDK-Libs` |
 | `RXDK_LIB_DIR` | `dist/lib` in RXDK-Libs if built there, otherwise its `sdk/lib` |
 
 GitHub Actions runs the same build on every push. Each push to `main` updates the [latest release](https://github.com/Team-Resurgent/RXDK-XBDM/releases/latest) with `xbdm.dll` and its map.

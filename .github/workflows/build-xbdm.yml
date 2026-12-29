@@ -6,7 +6,7 @@ name: Build xbdm.dll
 # publishes a release of its own.
 #
 # The toolchain is the rolling "latest" release of Team-Resurgent/llvm-project. The network
-# stack sources, headers and SDK libraries come from the pinned external/RXDK-Libs submodule.
+# stack sources, headers and SDK libraries come from the latest Team-Resurgent/RXDK-Libs.
 
 on:
   push:
@@ -37,8 +37,10 @@ jobs:
       - name: Fetch RXDK-Libs, the SDK libraries and picolibc headers
         run: |
           set -euo pipefail
-          git submodule update --init --depth 1 external/RXDK-Libs
-          git -C external/RXDK-Libs submodule update --init --depth 1 sdk vendor/picolibc
+          libs="$(cygpath -u "$RUNNER_TEMP")/RXDK-Libs"
+          git clone --depth 1 https://github.com/Team-Resurgent/RXDK-Libs.git "$libs"
+          git -C "$libs" submodule update --init --depth 1 sdk vendor/picolibc
+          echo "RXDK_LIBS_ROOT=$libs" >> "$GITHUB_ENV"
 
       - name: Download the RXDK LLVM toolchain
         env:
@@ -63,7 +65,7 @@ jobs:
             echo ''
             echo "- Size: $(stat -c%s out/xbdm.dll) bytes"
             echo "- SHA-256: \`$(sha256sum out/xbdm.dll | cut -d' ' -f1)\`"
-            echo "- RXDK-Libs: \`$(git -C external/RXDK-Libs rev-parse --short HEAD)\`"
+            echo "- RXDK-Libs: \`$(git -C "$RXDK_LIBS_ROOT" rev-parse --short HEAD)\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload artifact

@@ -5,11 +5,11 @@
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 : "${RXDK_LLVM:=/c/ProgramData/RXDK/llvm/xbox-windows-x64}"
 if [ -z "$RXDK_LIBS_ROOT" ]; then
-  for d in "$HERE/external/RXDK-Libs" "$HERE/../rxdk-libs"; do
+  for d in "$HERE/../RXDK-Libs" "$HERE/../rxdk-libs"; do
     [ -d "$d/libs/libxnet" ] && { RXDK_LIBS_ROOT="$(cd "$d" && pwd)"; break; }
   done
 fi
-[ -d "$RXDK_LIBS_ROOT/libs/libxnet" ] || { echo "RXDK-Libs not found; set RXDK_LIBS_ROOT or run: git submodule update --init external/RXDK-Libs" >&2; exit 1; }
+[ -d "$RXDK_LIBS_ROOT/libs/libxnet" ] || { echo "RXDK-Libs not found; clone it next to this repository or set RXDK_LIBS_ROOT" >&2; exit 1; }
 if [ -z "$RXDK_LIB_DIR" ]; then
   # A locally built dist wins over the published SDK libraries.
   for d in "$RXDK_LIBS_ROOT/dist/lib" "$RXDK_LIBS_ROOT/sdk/lib"; do
