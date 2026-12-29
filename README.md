@@ -14,16 +14,6 @@
 
 RXDK-XBDM recompiles the Xbox debug monitor without Visual Studio, `cl.exe` or the MS Xbox linker. It is built to behave the same as the retail XDK `xbdm.dll` (1.00.5849.4), so it can replace it on a devkit or debug kit. It reports its own version as 1.00.6800.0, so it can be told apart from the retail one.
 
-> **Status: working.** Tested on a real kit and in xemu: launching titles, crash reports, performance counters and warm reboots. See [Known gaps](#known-gaps) for what is not covered yet.
-
-## Origins & attribution
-
-The debug monitor is **derived from Microsoft's original Xbox Development Kit source** (the leaked `ntos\dm\xbdm` tree), recompiled against the RXDK clang/lld toolchain and adapted to build under it. The embedded network stack comes from the in-tree libxnet sources in [RXDK-Libs](https://github.com/Team-Resurgent/RXDK-Libs), built in its `XNET_BUILD_LIBM` (xbdm) configuration.
-
-Functionality missing from that source was recovered by disassembling the retail DLL.
-
-"Xbox" and all related names are trademarks of Microsoft Corporation. RXDK is an independent, non-commercial preservation and homebrew project; it is **not affiliated with, authorised by, or endorsed by Microsoft**. It is distributed under the GNU GPL v3 on a best-effort basis with no warranty.
-
 ## Prerequisites
 
 - The **RXDK LLVM toolchain**: `rxdk install-llvm`, or `xbox-windows-x64.zip` from the [llvm-project releases](https://github.com/Team-Resurgent/llvm-project/releases/latest).
@@ -54,29 +44,14 @@ GitHub Actions runs the same build on every push. Each push to `main` updates th
 
 Keep a copy of the kit's original `xbdm.dll` first. Replace the file in the location your kit loads it from while the monitor is not running (for example over FTP from a dashboard), then cold boot. To go back, restore the original the same way.
 
-## Where `xE:` points
+## Changes from the retail monitor
+
+- `CPU: Interrupts` reports a correct rate; the retail monitor's figure is wrong.
+
+### Where `xE:` points
 
 `xE:` is `E:\devkit`, as with the retail monitor. When RXDK-XShell's **Programs
 Folder** setting names `F:` or `G:` (`ProgramsDrive="F"` in the console's
 `xlaunch.ini`), `xE:` is that drive's `devkit` folder instead, made if need be. The
 monitor reads the file when it starts and again before a reboot. `xbdm.ini` stays
 in `E:\devkit`; `xE:\dxt` plug-ins move with the drive.
-
-## Layout
-
-```
-src/xbdm/          Debug monitor sources (C) and i386/xbdm_asm.S (GAS Intel-syntax port of the MASM files)
-src/xbdm/dmseh.c   DmpProtectedCall: replaces MSVC __try/__except, which the toolchain has no runtime for
-src/rtl/           Image helpers (ldrreloc, imagedir)
-src/compat/        Clang shims, C runtime declarations and the few kernel headers RXDK-Libs does not carry
-tools/             Version resource, post-link fix-ups, the image check and `xbmovie.py`, which records a running title to an AVI or PNG frames
-external/RXDK-Libs Network stack sources, headers and SDK libraries (submodule)
-env.sh             Toolchain and library paths
-cc.sh / ccx.sh     Compile helpers for the monitor and the embedded net stack
-link.sh            lld link step
-build.sh           Full build
-```
-
-## Known gaps
-
-- `CPU: Interrupts` deliberately reports a correct rate; the retail monitor's figure is wrong.
